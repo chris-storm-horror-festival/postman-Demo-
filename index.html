@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Crazy Postbote – Katzenelnbogen V5</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101114;color:#eee;font:14px system-ui,sans-serif}
+#view{display:block;width:100%;height:100%}#panel{position:fixed;left:18px;top:18px;z-index:2;padding:14px 16px;background:#111c;border:1px solid #ffffff22;border-radius:10px;backdrop-filter:blur(8px);max-width:min(420px,calc(100vw - 36px))}
+h1{font-size:16px;margin:0 0 6px}p{margin:5px 0;color:#c5c7ce;line-height:1.4}#status{color:#fff;font-weight:600}#help{font-size:12px;color:#aeb2bc}button{margin-top:8px;padding:7px 10px;border:1px solid #ffffff35;border-radius:6px;background:#ffffff12;color:white;cursor:pointer}
+#error{color:#ff9292;white-space:pre-wrap}#cross{position:fixed;right:18px;bottom:18px;color:#aaa;background:#111b;padding:8px 11px;border-radius:8px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="panel"><h1>CRAZY POSTBOTE</h1><p>Katzenelnbogen – Map V5</p><p id="status">Map wird geladen …</p><p id="help">Linke Maustaste: drehen · Mausrad: Zoom · Rechte Maustaste: verschieben</p><button id="home" type="button">Ansicht zurücksetzen</button><button id="full" type="button">Vollbild</button><p id="error"></p></div>
+<canvas id="view"></canvas><div id="cross">Map-Preview · Original-GLB, unverändert</div>
+<script type="module">
+import * as THREE from 'https://esm.sh/three@0.160.0';
+import { GLTFLoader } from 'https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import { OrbitControls } from 'https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+const MAP_URL='https://raw.githubusercontent.com/chris-storm-horror-festival/Secret-Tales-/main/artifacts/3d-game/public/models/katzenelnbogen-v5-optimized.glb.gz';
+const canvas=document.querySelector('#view'),status=document.querySelector('#status'),error=document.querySelector('#error');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ca5ad);
+scene.add(new THREE.HemisphereLight(0xdce8ff,0x555044,2.0));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(120,180,90);scene.add(sun);
+const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,10000);
+camera.position.set(100,100,100);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.07;
+controls.screenSpacePanning=true;
+let homePosition=null,homeTarget=null;
+function fit(root){
+ const box=new THREE.Box3().setFromObject(root);if(box.isEmpty())throw new Error('Die Map enthält keine sichtbare Geometrie.');
+ const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
+ const maxDim=Math.max(size.x,size.y,size.z);const distance=maxDim/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*1.25;
+ controls.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(distance*.8,distance*.65,distance*.8));
+ camera.near=Math.max(.1,maxDim/10000);camera.far=Math.max(10000,maxDim*10);camera.updateProjectionMatrix();controls.update();
+ homePosition=camera.position.clone();homeTarget=center.clone();
+}
+document.querySelector('#home').onclick=()=>{if(homePosition){camera.position.copy(homePosition);controls.target.copy(homeTarget);controls.update();}};
+document.querySelector('#full').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();};
+async function load(){
+ try{
+  status.textContent='Lade komprimierte Map-Datei …';
+  const response=await fetch(MAP_URL);if(!response.ok)throw new Error('Map-Datei nicht erreichbar (HTTP '+response.status+').');
+  const compressed=await response.arrayBuffer();
+  status.textContent='Entpacke Map ('+(compressed.byteLength/1048576).toFixed(1)+' MB) …';
+  if(!('DecompressionStream' in window))throw new Error('Dieser Browser unterstützt kein gzip-Entpacken. Bitte aktuellen Chrome, Edge oder Safari verwenden.');
+  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const buffer=await new Response(stream).arrayBuffer();
+  status.textContent='Lade 3D-Geometrie und Texturen …';
+  new GLTFLoader().parse(buffer,'',gltf=>{
+   scene.add(gltf.scene);fit(gltf.scene);
+   status.textContent='Map V5 geladen – bereit zur Ansicht.';
+  },e=>{throw e;});
+ }catch(e){console.error(e);status.textContent='Map konnte nicht geladen werden.';error.textContent=String(e?.message||e);}
+}
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+load();
+</script>
+</body></html>
