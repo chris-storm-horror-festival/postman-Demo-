@@ -1,66 +1,117 @@
 <!doctype html>
-<html lang="de">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Crazy Postbote – Katzenelnbogen V5</title>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>CRAZY POSTBOTE – Katzenelnbogen</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101114;color:#eee;font:14px system-ui,sans-serif}
-#view{display:block;width:100%;height:100%}#panel{position:fixed;left:18px;top:18px;z-index:2;padding:14px 16px;background:#111c;border:1px solid #ffffff22;border-radius:10px;backdrop-filter:blur(8px);max-width:min(420px,calc(100vw - 36px))}
-h1{font-size:16px;margin:0 0 6px}p{margin:5px 0;color:#c5c7ce;line-height:1.4}#status{color:#fff;font-weight:600}#help{font-size:12px;color:#aeb2bc}button{margin-top:8px;padding:7px 10px;border:1px solid #ffffff35;border-radius:6px;background:#ffffff12;color:white;cursor:pointer}
-#error{color:#ff9292;white-space:pre-wrap}#cross{position:fixed;right:18px;bottom:18px;color:#aaa;background:#111b;padding:8px 11px;border-radius:8px;font-size:12px}
-</style>
-</head>
-<body>
-<div id="panel"><h1>CRAZY POSTBOTE</h1><p>Katzenelnbogen – Map V5</p><p id="status">Map wird geladen …</p><p id="help">Linke Maustaste: drehen · Mausrad: Zoom · Rechte Maustaste: verschieben</p><button id="home" type="button">Ansicht zurücksetzen</button><button id="full" type="button">Vollbild</button><p id="error"></p></div>
-<canvas id="view"></canvas><div id="cross">Map-Preview · Original-GLB, unverändert</div>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101114;color:#fff;font:14px system-ui,sans-serif}canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:14px 14px auto;display:flex;justify-content:space-between;gap:10px;pointer-events:none;z-index:2} .panel{background:#101820dc;border:1px solid #ffffff25;border-radius:10px;padding:10px 13px;backdrop-filter:blur(8px);box-shadow:0 4px 20px #0005}.brand{font-weight:900;letter-spacing:.08em;font-size:15px}.small{color:#bdc7d1;font-size:12px;margin-top:3px}.stat{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}#mission{max-width:330px}#message{position:fixed;left:50%;top:23%;transform:translateX(-50%);background:#101820eF;padding:12px 18px;border-radius:10px;border:1px solid #ffffff33;text-align:center;z-index:3;display:none}#help{position:fixed;left:14px;bottom:14px;max-width:390px;background:#101820d9;border:1px solid #ffffff22;border-radius:9px;padding:9px 12px;color:#cbd2d9;font-size:12px;z-index:2}#touch{position:fixed;right:14px;bottom:14px;display:none;gap:8px;z-index:4}#touch button{width:58px;height:58px;border:1px solid #ffffff55;border-radius:14px;background:#101820cc;color:#fff;font-size:20px;touch-action:none}#loading{position:fixed;inset:0;display:grid;place-items:center;background:#11151b;z-index:10;text-align:center;padding:25px}#loading .box{max-width:460px}#bar{height:5px;background:#333;border-radius:5px;overflow:hidden;margin-top:16px}#progress{height:100%;width:0;background:#ffcc00;transition:width .2s}#err{color:#ff9999;white-space:pre-wrap;font-size:12px}
+@media(max-width:700px){#touch{display:flex}#help{bottom:86px;max-width:calc(100vw - 28px)}#mission{max-width:52vw}.stat{font-size:17px}}
+</style></head><body>
+<div id="hud"><div class="panel"><div class="brand">CRAZY POSTBOTE</div><div class="small">KATZENELNBOGEN · MAP V5</div></div><div class="panel" id="mission"><div class="small">NÄCHSTE LIEFERUNG</div><div id="target" style="font-weight:800">Route wird vorbereitet …</div><div class="small">Pakete <b id="delivered">0</b> / <b id="total">5</b></div></div><div class="panel"><div class="small">ZEIT</div><div class="stat" id="timer">03:00</div><div class="small">GESCHWINDIGKEIT <b id="speed">0</b> km/h</div></div></div>
+<div id="message"></div><div id="help">Fahren: <b>WASD</b> / Pfeiltasten · Handbremse: <b>Leertaste</b> · Kamera: Maus ziehen / Mausrad · Pakete an den gelben Markierungen zustellen</div>
+<div id="touch"><button data-key="ArrowLeft">◀</button><button data-key="ArrowUp">▲</button><button data-key="ArrowDown">▼</button><button data-key="ArrowRight">▶</button></div>
+<div id="loading"><div class="box"><div style="font-size:25px;font-weight:900;letter-spacing:.08em">CRAZY POSTBOTE</div><p id="loadtext">Katzenelnbogen V5 wird geladen …</p><div id="bar"><div id="progress"></div></div><p id="err"></p></div></div>
 <script type="module">
 import * as THREE from 'https://esm.sh/three@0.160.0';
-import { GLTFLoader } from 'https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-import { OrbitControls } from 'https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js';
-
-const MAP_URL='https://raw.githubusercontent.com/chris-storm-horror-festival/Secret-Tales-/main/artifacts/3d-game/public/models/katzenelnbogen-v5-optimized.glb.gz';
-const canvas=document.querySelector('#view'),status=document.querySelector('#status'),error=document.querySelector('#error');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ca5ad);
-scene.add(new THREE.HemisphereLight(0xdce8ff,0x555044,2.0));
-const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(120,180,90);scene.add(sun);
-const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,10000);
-camera.position.set(100,100,100);
-const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.07;
-controls.screenSpacePanning=true;
-let homePosition=null,homeTarget=null;
-function fit(root){
- const box=new THREE.Box3().setFromObject(root);if(box.isEmpty())throw new Error('Die Map enthält keine sichtbare Geometrie.');
- const center=box.getCenter(new THREE.Vector3()),size=box.getSize(new THREE.Vector3());
- const maxDim=Math.max(size.x,size.y,size.z);const distance=maxDim/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*1.25;
- controls.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(distance*.8,distance*.65,distance*.8));
- camera.near=Math.max(.1,maxDim/10000);camera.far=Math.max(10000,maxDim*10);camera.updateProjectionMatrix();controls.update();
- homePosition=camera.position.clone();homeTarget=center.clone();
+import {GLTFLoader} from 'https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {OrbitControls} from 'https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+import JSZip from 'https://esm.sh/jszip@3.10.1';
+const $=s=>document.querySelector(s), setLoad=(t,p)=>{$('#loadtext').textContent=t;$('#progress').style.width=p+'%';};
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ca8b1);scene.fog=new THREE.Fog(0x9ca8b1,180,900);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,5000);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdceaff,0x514839,2));const sun=new THREE.DirectionalLight(0xfff0d7,2.4);sun.position.set(120,180,90);scene.add(sun);
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.enablePan=false;controls.minDistance=7;controls.maxDistance=42;controls.maxPolarAngle=Math.PI*.48;controls.enabled=false;
+const loader=new GLTFLoader();let mapRoot=null,van=null,groundY=0,mapBox=null;
+const raycaster=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
+function parseGLB(buf){return new Promise((resolve,reject)=>loader.parse(buf,'',g=>resolve(g),reject));}
+function makeFallbackVan(){
+ const g=new THREE.Group(), yellow=new THREE.MeshStandardMaterial({color:0xffcc00,roughness:.72}), black=new THREE.MeshStandardMaterial({color:0x17191b,roughness:.85}), glass=new THREE.MeshStandardMaterial({color:0x203947,metalness:.2,roughness:.25});
+ const body=new THREE.Mesh(new THREE.BoxGeometry(2.15,1.45,4.2),yellow);body.position.y=1.15;g.add(body);
+ const cab=new THREE.Mesh(new THREE.BoxGeometry(2.05,1.35,1.65),yellow);cab.position.set(0,1.55,1.12);g.add(cab);
+ const windshield=new THREE.Mesh(new THREE.BoxGeometry(1.82,.78,.06),glass);windshield.position.set(0,1.72,1.96);g.add(windshield);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(1.85,.08,1.48),yellow);roof.position.set(0,2.25,1.12);g.add(roof);
+ for(const x of [-1.1,1.1])for(const z of [-1.35,1.35]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.22,16),black);w.rotation.z=Math.PI/2;w.position.set(x,.55,z);g.add(w);}
+ const stripe=new THREE.Mesh(new THREE.BoxGeometry(2.17,.23,3.8),new THREE.MeshStandardMaterial({color:0xffffff}));stripe.position.set(0,1.32,0);g.add(stripe);
+ const logo=new THREE.Mesh(new THREE.BoxGeometry(.035,.38,.9),new THREE.MeshStandardMaterial({color:0xd71920}));logo.position.set(1.1,1.45,-.3);g.add(logo);
+ return g;
 }
-document.querySelector('#home').onclick=()=>{if(homePosition){camera.position.copy(homePosition);controls.target.copy(homeTarget);controls.update();}};
-document.querySelector('#full').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.();};
-async function load(){
+function makeMarker(pos,index){
+ const group=new THREE.Group();group.position.copy(pos);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(2.1,.16,8,32),new THREE.MeshBasicMaterial({color:0xffd21a}));ring.rotation.x=Math.PI/2;ring.position.y=.2;group.add(ring);
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.08,.35,3.6,12),new THREE.MeshBasicMaterial({color:0xffd21a,transparent:true,opacity:.35}));beam.position.y=2;group.add(beam);
+ const cone=new THREE.Mesh(new THREE.ConeGeometry(.65,1.2,12),new THREE.MeshBasicMaterial({color:0xffe34d}));cone.position.y=4.2;group.add(cone);scene.add(group);return group;
+}
+function randomPoint(box){const x=THREE.MathUtils.lerp(box.min.x+box.getSize(new THREE.Vector3()).x*.12,box.max.x-box.getSize(new THREE.Vector3()).x*.12,Math.random());const z=THREE.MathUtils.lerp(box.min.z+box.getSize(new THREE.Vector3()).z*.12,box.max.z-box.getSize(new THREE.Vector3()).z*.12,Math.random());return new THREE.Vector3(x,box.max.y+100,z);}
+function heightAt(x,z){raycaster.set(new THREE.Vector3(x,mapBox.max.y+200,z),down);const hits=raycaster.intersectObject(mapRoot,true);return hits.length?hits[0].point.y:groundY;}
+let deliveries=[],current=0,seconds=180,gameOver=false,started=0;
+const names=['Bäckerei','Rathaus','Marktplatz','Paketstation','Wohnhaus'];let marker=null;
+function setupDeliveries(){
+ const size=mapBox.getSize(new THREE.Vector3());const center=mapBox.getCenter(new THREE.Vector3());
+ const spread=Math.max(size.x,size.z)*.25;
+ const pts=[];
+ for(let i=0;i<5;i++){let p;for(let tries=0;tries<30;tries++){p=randomPoint(mapBox);if(p.distanceTo(center)>spread*.35&&pts.every(q=>q.distanceTo(p)>spread*.35))break;}p.y=heightAt(p.x,p.z)+.15;pts.push(p);}
+ deliveries=pts;current=0;marker=makeMarker(deliveries[0],0);$('#target').textContent=names[0]+' – gelbe Markierung';$('#total').textContent=deliveries.length;
+}
+async function loadVan(){
  try{
-  status.textContent='Lade komprimierte Map-Datei …';
-  const response=await fetch(MAP_URL);if(!response.ok)throw new Error('Map-Datei nicht erreichbar (HTTP '+response.status+').');
-  const compressed=await response.arrayBuffer();
-  status.textContent='Entpacke Map ('+(compressed.byteLength/1048576).toFixed(1)+' MB) …';
-  if(!('DecompressionStream' in window))throw new Error('Dieser Browser unterstützt kein gzip-Entpacken. Bitte aktuellen Chrome, Edge oder Safari verwenden.');
-  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const buffer=await new Response(stream).arrayBuffer();
-  status.textContent='Lade 3D-Geometrie und Texturen …';
-  new GLTFLoader().parse(buffer,'',gltf=>{
-   scene.add(gltf.scene);fit(gltf.scene);
-   status.textContent='Map V5 geladen – bereit zur Ansicht.';
-  },e=>{throw e;});
- }catch(e){console.error(e);status.textContent='Map konnte nicht geladen werden.';error.textContent=String(e?.message||e);}
+  setLoad('DHL-Lieferwagen wird geladen …',48);
+  const r=await fetch('https://raw.githubusercontent.com/chris-storm-horror-festival/postman-Demo-/main/dhl-delivery-van.zip');if(!r.ok)throw Error('Van-ZIP HTTP '+r.status);
+  const zip=await JSZip.loadAsync(await r.arrayBuffer());
+  const nested=Object.keys(zip.files).find(n=>n.endsWith('.zip')&&!n.includes('__MACOSX'));
+  if(!nested)throw Error('Kein Modellarchiv im Van-ZIP gefunden');
+  const inner=await JSZip.loadAsync(await zip.file(nested).async('arraybuffer'));
+  const model=Object.keys(inner.files).find(n=>/\.(glb|gltf)$/i.test(n)&&!inner.files[n].dir);
+  if(!model)throw Error('Kein GLB/GLTF-Modell im Van-Archiv gefunden');
+  const buf=await inner.file(model).async('arraybuffer');const gltf=await parseGLB(buf);van=gltf.scene;
+  van.scale.setScalar(1);return true;
+ }catch(e){console.warn('Van-Modell nicht geladen, Ersatz-Van wird verwendet:',e);van=makeFallbackVan();return false;}
 }
-function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
+async function start(){
+ try{
+  setLoad('Katzenelnbogen V5 wird geladen …',8);
+  const url='https://raw.githubusercontent.com/chris-storm-horror-festival/Secret-Tales-/main/artifacts/3d-game/public/models/katzenelnbogen-v5-optimized.glb.gz';
+  const r=await fetch(url);if(!r.ok)throw Error('Map-Datei nicht erreichbar: HTTP '+r.status);
+  const zipped=await r.arrayBuffer();setLoad('Map wird entpackt …',25);
+  const raw=await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  setLoad('3D-Stadt wird aufgebaut …',39);const gltf=await parseGLB(raw);mapRoot=gltf.scene;scene.add(mapRoot);mapRoot.updateMatrixWorld(true);
+  mapBox=new THREE.Box3().setFromObject(mapRoot);if(mapBox.isEmpty())throw Error('Map ist leer.');
+  groundY=mapBox.min.y;await loadVan();
+  const center=mapBox.getCenter(new THREE.Vector3());const startPos=new THREE.Vector3(center.x, heightAt(center.x,center.z),center.z);
+  van.position.copy(startPos);van.rotation.y=Math.PI;scene.add(van);
+  // Keep the van at a plausible scale even if the source asset uses unusual units.
+  const vb=new THREE.Box3().setFromObject(van),vs=vb.getSize(new THREE.Vector3());const desired=4.8/Math.max(vs.x,vs.z,.01);van.scale.multiplyScalar(desired);
+  const vbox=new THREE.Box3().setFromObject(van);van.position.y+=groundY-vbox.min.y;
+  setupDeliveries();controls.target.copy(van.position);camera.position.set(van.position.x+9,van.position.y+7,van.position.z+13);controls.enabled=true;controls.update();
+  setLoad('Fertig – gute Fahrt!',100);setTimeout(()=>$('#loading').style.display='none',450);
+ }catch(e){console.error(e);$('#err').textContent=String(e?.message||e);$('#loadtext').textContent='Spiel konnte nicht gestartet werden.';}
+}
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('#touch button').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k.toLowerCase()]=true;});for(const ev of ['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,()=>keys[k.toLowerCase()]=false);});
+let velocity=0,heading=0,steer=0,last=performance.now(),messageUntil=0;
+function say(t){$('#message').textContent=t;$('#message').style.display='block';messageUntil=performance.now()+2200;}
+function tick(now){
+ requestAnimationFrame(tick);const dt=Math.min(.04,(now-last)/1000);last=now;
+ if(van&&!gameOver&&$('#loading').style.display==='none'){
+  const forward=keys.w||keys.arrowup,back=keys.s||keys.arrowdown,left=keys.a||keys.arrowleft,right=keys.d||keys.arrowright,hand=keys[' '];
+  const accel=forward?24:back?-19:0;velocity+=accel*dt;velocity*=Math.pow(hand?.91:.985,dt*60);velocity=THREE.MathUtils.clamp(velocity,-11,28);
+  const steerInput=(left?1:0)-(right?1:0);steer=THREE.MathUtils.damp(steer,steerInput,.12,dt);
+  heading+=steer*velocity*.035*dt;van.rotation.y=heading;
+  van.position.x+=Math.sin(heading)*velocity*dt;van.position.z+=Math.cos(heading)*velocity*dt;
+  const h=heightAt(van.position.x,van.position.z);const vbb=new THREE.Box3().setFromObject(van);van.position.y=THREE.MathUtils.damp(van.position.y,h-vbb.min.y+van.position.y-vbb.min.y,.5,dt);
+  const margin=1;van.position.x=THREE.MathUtils.clamp(van.position.x,mapBox.min.x+margin,mapBox.max.x-margin);van.position.z=THREE.MathUtils.clamp(van.position.z,mapBox.min.z+margin,mapBox.max.z-margin);
+  const look=new THREE.Vector3(van.position.x,van.position.y+1.5,van.position.z);controls.target.lerp(look,.12);
+  seconds-=dt;if(seconds<=0){seconds=0;gameOver=true;say('ZEIT ABGELAUFEN – Tour beendet!');}
+  if(marker&&van.position.distanceTo(deliveries[current])<5&&Math.abs(velocity)<7){
+   scene.remove(marker);current++;$('#delivered').textContent=current;
+   if(current>=deliveries.length){gameOver=true;say('TOUR GESCHAFFT! Alle Pakete zugestellt!');$('#target').textContent='Alle Sendungen zugestellt';}
+   else{marker=makeMarker(deliveries[current],current);$('#target').textContent=names[current]+' – gelbe Markierung';seconds+=25;say('Paket zugestellt! +25 Sekunden');}
+  }
+  $('#timer').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(Math.floor(seconds%60)).padStart(2,'0');
+  $('#speed').textContent=String(Math.round(Math.abs(velocity)*3.6));
+ }
+ if(messageUntil&&now>messageUntil){$('#message').style.display='none';messageUntil=0;}
+ controls.update();renderer.render(scene,camera);
+}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-load();
-</script>
-</body></html>
+requestAnimationFrame(tick);start();
+</script></body></html>
