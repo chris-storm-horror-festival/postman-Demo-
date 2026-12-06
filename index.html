@@ -97,7 +97,7 @@ function tick(now){
   const steerInput=(left?1:0)-(right?1:0);steer=THREE.MathUtils.damp(steer,steerInput,.12,dt);
   heading+=steer*velocity*.035*dt;van.rotation.y=heading;
   van.position.x+=Math.sin(heading)*velocity*dt;van.position.z+=Math.cos(heading)*velocity*dt;
-  const h=heightAt(van.position.x,van.position.z);const vbb=new THREE.Box3().setFromObject(van);van.position.y=THREE.MathUtils.damp(van.position.y,h-vbb.min.y+van.position.y-vbb.min.y,.5,dt);
+  const h=heightAt(van.position.x,van.position.z);const vbb=new THREE.Box3().setFromObject(van);van.position.y+=h-vbb.min.y;
   const margin=1;van.position.x=THREE.MathUtils.clamp(van.position.x,mapBox.min.x+margin,mapBox.max.x-margin);van.position.z=THREE.MathUtils.clamp(van.position.z,mapBox.min.z+margin,mapBox.max.z-margin);
   const look=new THREE.Vector3(van.position.x,van.position.y+1.5,van.position.z);controls.target.lerp(look,.12);
   seconds-=dt;if(seconds<=0){seconds=0;gameOver=true;say('ZEIT ABGELAUFEN – Tour beendet!');}
